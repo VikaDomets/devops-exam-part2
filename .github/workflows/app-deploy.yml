@@ -1,0 +1,65 @@
+name: 'App Deployment (Task 3)'
+
+on:
+  workflow_dispatch: # Запуск вручну для зручності на екзамені
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout current repo
+      uses: actions/checkout@v4
+
+    # 1. Збірка образу "dev" з гілки develop
+    - name: Build Dev Image
+      run: |
+        git clone -b develop https://github.com/YulianSalo/devops-exam-pt2.git app-dev
+        cd app-dev
+        docker build -t ${{ secrets.DOCKERHUB_USERNAME }}/devops-app:develop .
+
+    # 2. Збірка образу "release" з тегу 1.0.0
+    - name: Build Release Image
+      run: |
+        git clone -b 1.0.0 https://github.com/YulianSalo/devops-exam-pt2.git app-release
+        cd app-release
+        docker build -t ${{ secrets.DOCKERHUB_USERNAME }}/devops-app:1.0.0 .
+
+    # 3. Логін у Docker Hub
+    - name: Login to Docker Hub
+      uses: docker/login-action@v3
+      with:
+        username: ${{ secrets.DOCKERHUB_USERNAME }}
+        password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+    # 4. Пуш образів
+    - name: Push images
+      run: |
+        docker push ${{ secrets.DOCKERHUB_USERNAME }}/devops-app:develop
+        docker push ${{ secrets.DOCKERHUB_USERNAME }}/devops-app:1.0.0
+
+    # 5. РОЗГОРТАННЯ на ВМ через SSH
+    - name: Deploy to Minikube
+      uses: appleboy/ssh-action@v1.0.3
+      with:
+        host: ${{ secrets.SERVER_IP }}
+        username: viktoriia
+        key: ${{ secrets.SSH_PRIVATE_KEY }}
+        script: |
+          # Запуск Minikube, якщо він ще не запущений
+          minikube start --driver=docker
+          
+          # Створення namespace-ів
+          kubectl create namespace dev || true
+          kubectl create namespace release || true
+          
+          # Розгортання DEV (Порт 8002)
+          kubectl run dev-app --image=${{ secrets.DOCKERHUB_USERNAME }}/devops-app:develop --namespace=dev --port=8080 --overrides='{"spec": {"ports": [{"port": 8080, "targetPort": 8080}]}}' || true
+          kubectl expose pod dev-app --type=NodePort --port=8080 --target-port=8080 --namespace=dev --name=dev-service || true
+          # Прокидання порту 8002 (через port-forward у фоні)
+          nohup kubectl port-forward --address 0.0.0.0 service/dev-service 8002:8080 -n dev > /dev/null 2>&1 &
+
+          # Розгортання RELEASE (Порт 8003)
+          kubectl run release-app --image=${{ secrets.DOCKERHUB_USERNAME }}/devops-app:1.0.0 --namespace=release --port=8080 || true
+          kubectl expose pod release-app --type=NodePort --port=8080 --target-port=8080 --namespace=release --name=release-service || true
+          # Прокидання порту 8003
+          nohup kubectl port-forward --address 0.0.0.0 service/release-service 8003:8080 -n release > /dev/null 2>&1 &
