@@ -1,0 +1,46 @@
+name: 'Ansible Deployment'
+
+on:
+  workflow_run:
+    workflows: ["Terraform CI/CD"] # Запускати після успішного Terraform
+    types: [completed]
+  workflow_dispatch: # Дозволяє запускати вручну (для тестів)
+
+jobs:
+  ansible:
+    name: 'Ansible Playbook Run'
+    runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch' }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    # Налаштовуємо SSH ключ із секретів
+    - name: Set up SSH key
+      run: |
+        echo "${{ secrets.SSH_PRIVATE_KEY }}" > id_rsa
+        chmod 600 id_rsa
+
+    # Встановлюємо Ansible
+    - name: Install Ansible
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y ansible
+
+    # 1. ПЕРЕВІРКА ПРАВИЛЬНОСТІ (Dry-run) - Вимога екзамену!
+    # Використовуємо прапорець --check. Він проімітує дії, але нічого не встановить.
+    - name: Ansible Dry Run (Check mode)
+      run: |
+        ansible-playbook -i task2/inventory.ini task2/playbook.yml \
+        --extra-vars "target_ip=${{ secrets.SERVER_IP }}" \
+        --check
+      working-directory: .
+
+    # 2. РЕАЛЬНЕ ВСТАНОВЛЕННЯ
+    # Виконується лише якщо попередній крок був успішним.
+    - name: Run Ansible Playbook (Actual Install)
+      run: |
+        ansible-playbook -i task2/inventory.ini task2/playbook.yml \
+        --extra-vars "target_ip=${{ secrets.SERVER_IP }}"
+      working-directory: .
