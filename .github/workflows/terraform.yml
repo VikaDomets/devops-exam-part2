@@ -1,0 +1,37 @@
+name: 'Terraform CI/CD'
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch: # Дозволяє запускати конвеєр вручну
+
+jobs:
+  terraform:
+    name: 'Terraform Plan and Apply'
+    runs-on: ubuntu-latest
+    env:
+      GOOGLE_CREDENTIALS: ${{ secrets.GCP_SA_KEY }} # секретний ключ
+
+    steps:
+    # завантаження коду з GitHub
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    # налаштування Terraform
+    - name: Setup Terraform
+      uses: hashicorp/setup-terraform@v3
+
+    # ініціалізація Terraform (підключення до бакету-сейфу)
+    - name: Terraform Init
+      run: terraform init
+      working-directory: ./task1
+
+    # перевірка (Dry-run)
+    - name: Terraform Plan
+      run: terraform plan -input=false
+      working-directory: ./task1
+
+    # рогортання (Apply)
+    - name: Terraform Apply
+      run: terraform apply -auto-approve -input=false
+      working-directory: ./task1
