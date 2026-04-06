@@ -1,0 +1,37 @@
+# Опис розгортання застосунку (Deployment)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devops-app
+  labels:
+    app: devops-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: devops-app
+  template:
+    metadata:
+      labels:
+        app: devops-app
+    spec:
+      containers:
+      - name: app
+        image: docker-hub-username/devops-app:latest # Буде замінено конвеєром
+        ports:
+        - containerPort: 8000
+
+---
+# Опис мережевого доступу (Service)
+apiVersion: v1
+kind: Service
+metadata:
+  name: devops-app-service
+spec:
+  type: NodePort
+  selector:
+    app: devops-app
+  ports:
+    - port: 80
+      targetPort: 8000
+      nodePort: 30001 # Приклад порту
